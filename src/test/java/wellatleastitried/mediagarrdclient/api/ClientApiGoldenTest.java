@@ -164,7 +164,7 @@ class ClientApiGoldenTest {
     @Test
     void servicesJson() throws Exception {
         when(stateService.requireActiveServer()).thenReturn(SERVER);
-        when(serverApiService.listServices(SERVER)).thenReturn(List.of(new ServiceDto("jellyfin", List.of("/srv/jellyfin/config"))));
+        when(serverApiService.listServices(SERVER)).thenReturn(List.of(new ServiceDto("jellyfin", List.of("/srv/jellyfin/config"), List.of())));
 
         mockMvc.perform(get("/api/client/services"))
             .andExpect(status().isOk())

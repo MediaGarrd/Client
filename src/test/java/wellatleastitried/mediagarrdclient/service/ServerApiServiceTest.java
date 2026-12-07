@@ -225,7 +225,7 @@ class ServerApiServiceTest {
 
     @Test
     void encodesServiceNamesInPaths() {
-        ServiceDto radarr = new ServiceDto("radarr", List.of("/srv/radarr"));
+        ServiceDto radarr = new ServiceDto("radarr", List.of("/srv/radarr"), List.of());
         response = "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"]}";
 
         assertEquals(radarr, service.updateService(serverUrl, "old name", radarr));
@@ -237,12 +237,46 @@ class ServerApiServiceTest {
     }
 
     @Test
+    void sendsBracePathsToTheServerUnchanged() {
+        response = "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr/config\", \"/srv/radarr/data\"]}";
+
+        service.addService(serverUrl, new ServiceDto("radarr", List.of("/srv/radarr/{config,data}"), null));
+
+        assertEquals("{\"name\":\"radarr\",\"paths\":[\"/srv/radarr/{config,data}\"]}", exchanges.getFirst().body());
+    }
+
+    @Test
+    void leavesExcludesOutOfARequestThatHasNoneAndSendsAnEmptyListToClearThem() {
+        response = "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"]}";
+
+        ServiceDto saved = service.updateService(serverUrl, "radarr", new ServiceDto("radarr", List.of("/srv/radarr"), null));
+        service.updateService(serverUrl, "radarr", new ServiceDto("radarr", List.of("/srv/radarr"), List.of()));
+
+        assertEquals(List.of(), saved.excludes());
+        assertEquals("{\"name\":\"radarr\",\"paths\":[\"/srv/radarr\"]}", exchanges.get(0).body());
+        assertEquals("{\"name\":\"radarr\",\"paths\":[\"/srv/radarr\"],\"excludes\":[]}", exchanges.get(1).body());
+    }
+
+    @Test
+    void sendsExcludesWhenAddingAndUpdatingAService() {
+        response = "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"], \"excludes\": [\"/srv/radarr/cache\"]}";
+        ServiceDto radarr = new ServiceDto("radarr", List.of("/srv/radarr"), List.of("/srv/radarr/cache"));
+
+        assertEquals(radarr, service.addService(serverUrl, radarr));
+        service.updateService(serverUrl, "radarr", radarr);
+
+        String body = "{\"name\":\"radarr\",\"paths\":[\"/srv/radarr\"],\"excludes\":[\"/srv/radarr/cache\"]}";
+        assertEquals(new Exchange("POST", "/api/v1/services", body), exchanges.get(0));
+        assertEquals(new Exchange("PUT", "/api/v1/services/radarr", body), exchanges.get(1));
+    }
+
+    @Test
     void forwardsTheServerErrorMessageAndStatus() {
         status = 409;
         response = "{\"error\": \"Service already exists: radarr\"}";
 
         RestClientResponseException e = assertThrows(RestClientResponseException.class,
-            () -> service.addService(serverUrl, new ServiceDto("radarr", List.of("/srv/radarr"))));
+            () -> service.addService(serverUrl, new ServiceDto("radarr", List.of("/srv/radarr"), List.of())));
         ResponseEntity<?> forwarded = new ApiExceptionHandler().serverRejected(e);
 
         assertEquals(HttpStatus.CONFLICT, forwarded.getStatusCode());
@@ -335,7 +369,7 @@ class ServerApiServiceTest {
 
     @Test
     void sendsTheBearerTokenOnEveryAuthenticatedCall() {
-        ServiceDto radarr = new ServiceDto("radarr", List.of());
+        ServiceDto radarr = new ServiceDto("radarr", List.of(), List.of());
 
         response = "[]";
         service.listBackups(serverUrl);

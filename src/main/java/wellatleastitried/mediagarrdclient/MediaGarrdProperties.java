@@ -1,6 +1,7 @@
 package wellatleastitried.mediagarrdclient;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -12,6 +13,9 @@ public class MediaGarrdProperties {
     private Duration pickupInterval = Duration.ofHours(12);
     private int serverPort = 38471;
     private String preferredServerIp = "";
+    private List<Integer> scanPorts = List.of();
+    private List<String> scanSubnets = List.of();
+    private int discoveryPort = 38472;
     private String updateRepository = "MediaGarrd/Client";
     private String githubApiBaseUrl = "https://api.github.com";
     private Duration updateCheckInterval = Duration.ofHours(24);
@@ -58,6 +62,30 @@ public class MediaGarrdProperties {
 
     public void setPreferredServerIp(String preferredServerIp) {
         this.preferredServerIp = preferredServerIp;
+    }
+
+    public List<Integer> getScanPorts() {
+        return scanPorts;
+    }
+
+    public void setScanPorts(List<Integer> scanPorts) {
+        this.scanPorts = scanPorts == null ? List.of() : List.copyOf(scanPorts);
+    }
+
+    public List<String> getScanSubnets() {
+        return scanSubnets;
+    }
+
+    public void setScanSubnets(List<String> scanSubnets) {
+        this.scanSubnets = scanSubnets == null ? List.of() : List.copyOf(scanSubnets);
+    }
+
+    public int getDiscoveryPort() {
+        return discoveryPort;
+    }
+
+    public void setDiscoveryPort(int discoveryPort) {
+        this.discoveryPort = discoveryPort;
     }
 
     public String getUpdateRepository() {

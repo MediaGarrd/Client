@@ -2,6 +2,13 @@
 
 Everything in this file is part of version 0.1.0, the first release. Entries are grouped by the date they were made.
 
+## 12-06-26
+- "Scan Local Network" first sends a UDP discovery probe (`MEDIAGARRD-DISCOVER 1 <nonce>` to port `38472`, set with `MEDIAGARRD_DISCOVERY_PORT`) as a broadcast on each non-virtual interface and to `255.255.255.255`, and directly to every host of `MEDIAGARRD_SCAN_SUBNETS`. Answers must echo the nonce; the server address is the answer's source address and is verified with the health check before it is reported
+- The port scan remembers the last server port that worked, and takes extra ports from `MEDIAGARRD_SCAN_PORTS` and extra subnets (CIDR, at most a `/22` each) from `MEDIAGARRD_SCAN_SUBNETS`, so a client on a Docker bridge can scan your LAN. Documented `network_mode: host` and the scan-subnet option in the README, `docs/network.md` and `docker-compose.example.yml`
+- Services have excluded paths: the services form has Excluded paths inputs, the list shows them, and `excludes` is sent to the server on add and update so they are preserved; a request without `excludes` leaves them out so the server keeps the stored list, and `[]` clears them
+- The services form says that brace patterns such as `{config,data}` are supported
+- `docker-compose.example.yml` now runs the client with `network_mode: host` (no `ports` mapping; the dashboard listens on `CLIENT_PORT` on the host) so "Scan Local Network" sees your LAN. On a bridge network or Docker Desktop, add the `ports` mapping back and set `MEDIAGARRD_SCAN_SUBNETS`
+
 ## 11-24-26
 - Switching the active server between two known servers that are not paired now updates the dashboard (state and event stream) straight away; before, it kept showing the previous server until something else refreshed it
 - Events forwarded from the server to the dashboard are re-serialized as compact JSON on one line, so a server cannot add its own event fields to the dashboard stream

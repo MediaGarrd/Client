@@ -1,1 +1,1 @@
-[{"name":"jellyfin","paths":["/srv/jellyfin/config","/srv/jellyfin/data"]},{"name":"radarr","paths":["/srv/radarr"]}]
+[{"name":"jellyfin","paths":["/srv/jellyfin/config","/srv/jellyfin/data"],"excludes":["/srv/jellyfin/config/cache"]},{"name":"radarr","paths":["/srv/radarr"],"excludes":[]}]

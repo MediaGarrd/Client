@@ -3,28 +3,43 @@ import { api } from './api.js';
 export function initServices(root, notify) {
   const form = root.querySelector('form');
   const title = root.querySelector('[data-form-title]');
-  const paths = root.querySelector('[data-paths]');
+  const paths = root.querySelector('form [data-paths]');
+  const excludes = root.querySelector('form [data-excludes]');
   const cancel = root.querySelector('[data-cancel]');
   const rows = root.querySelector('tbody');
   const empty = root.querySelector('[data-empty]');
   const pathTemplate = root.querySelector('#pathTemplate');
+  const excludeTemplate = root.querySelector('#excludeTemplate');
   const rowTemplate = root.querySelector('#serviceTemplate');
   let editing = null;
 
-  function addPathInput(value = '') {
-    const row = pathTemplate.content.firstElementChild.cloneNode(true);
+  function addInput(list, template, value, keepOne) {
+    const row = template.content.firstElementChild.cloneNode(true);
     row.querySelector('input').value = value;
     row.querySelector('button').addEventListener('click', () => {
       row.remove();
-      if (!paths.children.length) addPathInput();
+      if (keepOne && !list.children.length) addInput(list, template, '', keepOne);
     });
-    paths.append(row);
+    list.append(row);
+  }
+
+  function addPathInput(value = '') {
+    addInput(paths, pathTemplate, value, true);
+  }
+
+  function addExcludeInput(value = '') {
+    addInput(excludes, excludeTemplate, value, false);
+  }
+
+  function values(list) {
+    return [...list.querySelectorAll('input')].map((input) => input.value.trim()).filter((value) => value);
   }
 
   function resetForm() {
     editing = null;
     form.reset();
     paths.replaceChildren();
+    excludes.replaceChildren();
     addPathInput();
     title.textContent = 'Add Service';
     cancel.hidden = true;
@@ -35,6 +50,8 @@ export function initServices(root, notify) {
     form.elements.name.value = service.name;
     paths.replaceChildren();
     service.paths.forEach((path) => addPathInput(path));
+    excludes.replaceChildren();
+    (service.excludes || []).forEach((path) => addExcludeInput(path));
     title.textContent = `Edit ${service.name}`;
     cancel.hidden = false;
     form.elements.name.focus();
@@ -66,6 +83,7 @@ export function initServices(root, notify) {
     const row = rowTemplate.content.firstElementChild.cloneNode(true);
     row.querySelector('[data-name]').textContent = service.name;
     row.querySelector('[data-paths]').textContent = service.paths.join('\n');
+    row.querySelector('[data-excludes]').textContent = (service.excludes || []).join('\n');
     row.querySelector('[data-edit]').addEventListener('click', () => editService(service));
     row.querySelector('[data-remove]').addEventListener('click', () => removeService(service));
     return row;
@@ -86,6 +104,7 @@ export function initServices(root, notify) {
     const service = {
       name: form.elements.name.value,
       paths: [...paths.querySelectorAll('input')].map((input) => input.value),
+      excludes: values(excludes),
     };
     let saved;
     try {
@@ -99,6 +118,7 @@ export function initServices(root, notify) {
   });
 
   root.querySelector('[data-add-path]').addEventListener('click', () => addPathInput());
+  root.querySelector('[data-add-exclude]').addEventListener('click', () => addExcludeInput());
   cancel.addEventListener('click', resetForm);
 
   resetForm();

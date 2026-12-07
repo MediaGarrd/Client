@@ -248,25 +248,29 @@ public class ServerApiService {
     public List<ServiceDto> listServices(String serverUrl) {
         List<ServiceDto> services = authed(restClient.get().uri(serverUrl + Endpoints.SERVER_SERVICES.getPath()), serverUrl)
             .body(new ParameterizedTypeReference<>() {});
-        return services == null ? List.of() : services;
+        return services == null ? List.of() : services.stream().map(ServiceDto::withExcludesDefaulted).toList();
     }
 
     public ServiceDto addService(String serverUrl, ServiceDto service) {
         LOGGER.info("Adding service {} on {}", service.name(), serverUrl);
-        return authed(restClient.post()
+        return defaulted(authed(restClient.post()
             .uri(serverUrl + Endpoints.SERVER_SERVICES.getPath())
             .contentType(MediaType.APPLICATION_JSON)
             .body(service), serverUrl)
-            .body(ServiceDto.class);
+            .body(ServiceDto.class));
     }
 
     public ServiceDto updateService(String serverUrl, String name, ServiceDto service) {
         LOGGER.info("Updating service {} on {}", name, serverUrl);
-        return authed(restClient.put()
+        return defaulted(authed(restClient.put()
             .uri(serverUrl + SERVICE_PATH, name)
             .contentType(MediaType.APPLICATION_JSON)
             .body(service), serverUrl)
-            .body(ServiceDto.class);
+            .body(ServiceDto.class));
+    }
+
+    private static ServiceDto defaulted(ServiceDto service) {
+        return service == null ? null : service.withExcludesDefaulted();
     }
 
     public void removeService(String serverUrl, String name) {
