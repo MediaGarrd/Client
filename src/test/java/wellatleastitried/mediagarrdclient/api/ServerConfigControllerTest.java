@@ -39,7 +39,7 @@ import wellatleastitried.mediagarrdclient.service.ServerApiService;
 class ServerConfigControllerTest {
 
     private static final String SERVER = "http://server:8080";
-    private static final ServiceDto RADARR = new ServiceDto("radarr", List.of("/srv/radarr"));
+    private static final ServiceDto RADARR = new ServiceDto("radarr", List.of("/srv/radarr"), null);
     private static final String RADARR_JSON = """
         {"name": "radarr", "paths": ["/srv/radarr"]}
         """;
@@ -112,6 +112,37 @@ class ServerConfigControllerTest {
             .andExpect(status().isNoContent());
 
         verify(serverApiService).removeService(SERVER, "radarr");
+    }
+
+    @Test
+    void forwardsBracePathsWithoutChangingThem() throws Exception {
+        ServiceDto braces = new ServiceDto("radarr", List.of("/srv/radarr/{config,data}"), null);
+        when(serverApiService.addService(SERVER, braces)).thenReturn(braces);
+
+        mockMvc.perform(json(post("/api/client/services"), """
+                {"name": "radarr", "paths": ["/srv/radarr/{config,data}"]}
+                """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.paths[0]").value("/srv/radarr/{config,data}"));
+    }
+
+    @Test
+    void forwardsExcludesAndKeepsAMissingFieldMissing() throws Exception {
+        ServiceDto withExcludes = new ServiceDto("radarr", List.of("/srv/radarr"), List.of("/srv/radarr/cache"));
+        when(serverApiService.updateService(SERVER, "radarr", withExcludes)).thenReturn(withExcludes);
+
+        mockMvc.perform(json(put("/api/client/services/radarr"), """
+                {"name": "radarr", "paths": ["/srv/radarr"], "excludes": ["/srv/radarr/cache"]}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.excludes[0]").value("/srv/radarr/cache"));
+        verify(serverApiService).updateService(SERVER, "radarr", withExcludes);
+
+        ServiceDto withoutExcludes = new ServiceDto("radarr", List.of("/srv/radarr"), null);
+        when(serverApiService.updateService(SERVER, "radarr", withoutExcludes)).thenReturn(RADARR);
+        mockMvc.perform(json(put("/api/client/services/radarr"), RADARR_JSON))
+            .andExpect(status().isOk());
+        verify(serverApiService).updateService(SERVER, "radarr", withoutExcludes);
     }
 
     @Test

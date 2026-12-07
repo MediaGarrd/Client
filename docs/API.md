@@ -34,7 +34,7 @@ The client keeps one token per server address. Tokens never appear in any respon
 ## Servers
 | Endpoint | Returns |
 |---|---|
-| `POST /discover` | The servers found by scanning the local network. |
+| `POST /discover` | The servers found by scanning the local network: first a UDP discovery probe (verified with the health check), then a TCP port scan. See [network.md](./network.md). |
 | `PUT /server` | The client status after selecting a server by URL, or by IP and optional port. A URL that is not already known is checked first: if no MediaGarrd server answers there the client answers `400`. An address that starts with `https://` keeps its scheme and, without a port, uses 443; no port scan is done for it. |
 
 ## Backups
@@ -52,9 +52,9 @@ The client keeps one token per server address. Tokens never appear in any respon
 |---|---|
 | `GET /server-config` | The connected server's backup location, number of backups to keep, and time between backups. |
 | `PUT /server-config` | The connected server's updated configuration. A `backupInterval` shorter than 15 minutes or longer than 365 days is refused with `400` (`Backup interval must be between 15 minutes and 365 days`) before anything is sent to the server, so the location and retention are not changed either. |
-| `GET /services` | The connected server's services with their host paths. |
-| `POST /services` | The service added to the connected server, with `201`. |
-| `PUT /services/{name}` | The updated service on the connected server. |
+| `GET /services` | The connected server's services with their host paths and excluded paths (`excludes`, an empty list when none). |
+| `POST /services` | The service added to the connected server, with `201`. Paths are sent to the server unchanged, so a brace pattern such as `/srv/radarr/{config,data}` is expanded by the server, which stores and returns the expanded list. The body may carry `excludes`, a list of host paths inside the service's paths that are left out of the backup; it is sent to the server unchanged, and a missing `excludes` stays missing so the server applies its own default (empty). |
+| `PUT /services/{name}` | The updated service on the connected server. Paths are sent unchanged, so a brace pattern is expanded by the server, which stores and returns the expanded list. A missing `excludes` is left out of the request and the server keeps the stored excludes; `[]` clears them. The dashboard always sends the field. Responses always carry `excludes` (`[]` when the server sent none). |
 | `DELETE /services/{name}` | An empty `204` once the service is removed from the connected server. |
 
 ## Failure webhook

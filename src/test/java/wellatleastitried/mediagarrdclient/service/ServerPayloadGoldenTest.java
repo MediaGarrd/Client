@@ -106,8 +106,15 @@ class ServerPayloadGoldenTest {
         List<ServiceDto> services = service.listServices(serverUrl);
 
         assertEquals(List.of(
-            new ServiceDto("jellyfin", List.of("/srv/jellyfin/config", "/srv/jellyfin/data")),
-            new ServiceDto("radarr", List.of("/srv/radarr"))), services);
+            new ServiceDto("jellyfin", List.of("/srv/jellyfin/config", "/srv/jellyfin/data"), List.of("/srv/jellyfin/config/cache")),
+            new ServiceDto("radarr", List.of("/srv/radarr"), List.of())), services);
+    }
+
+    @Test
+    void readsServicesFromAServerWithoutExcludes() {
+        response = "[{\"name\":\"radarr\",\"paths\":[\"/srv/radarr\"]}]";
+
+        assertEquals(List.of(new ServiceDto("radarr", List.of("/srv/radarr"), List.of())), service.listServices(serverUrl));
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -14,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -270,6 +273,115 @@ class ServerDiscoveryServiceTest {
     @Test
     void rejectsInputWithoutAHost() {
         assertNull(ServerDiscoveryService.parseHost("http://"));
+    }
+
+    @Test
+    void usesTheUdpReplySourceAndVerifiesItWithTheHealthProbe() throws Exception {
+        try (UdpResponder responder = new UdpResponder((nonce) -> "MEDIAGARRD-HERE 1 " + nonce + " http " + port(mediaGarrd))) {
+            List<String> found = discovery.udpDiscover(List.of(InetAddress.getLoopbackAddress()), responder.port(), Duration.ofMillis(400));
+
+            assertEquals(List.of(url(mediaGarrd)), found);
+        }
+    }
+
+    @Test
+    void fallsBackToTheQuickPortsWhenTheAdvertisedPortFailsVerification() throws Exception {
+        configuration.setServerPort(port(mediaGarrd));
+        try (UdpResponder responder = new UdpResponder((nonce) -> "MEDIAGARRD-HERE 1 " + nonce + " http " + port(otherApp))) {
+            List<String> found = discovery.udpDiscover(List.of(InetAddress.getLoopbackAddress()), responder.port(), Duration.ofMillis(400));
+
+            assertEquals(List.of(url(mediaGarrd)), found);
+        }
+    }
+
+    @Test
+    void ignoresUdpRepliesWithAWrongNonceOrAMalformedBody() throws Exception {
+        String wrongNonce = "MEDIAGARRD-HERE 1 " + "0".repeat(32) + " http " + port(mediaGarrd);
+        for (String reply : List.of(wrongNonce, "garbage", "MEDIAGARRD-HERE 1 {nonce} ftp 80", "MEDIAGARRD-HERE 1 {nonce} http 0", "MEDIAGARRD-HERE 1 {nonce} http 99999")) {
+            try (UdpResponder responder = new UdpResponder((nonce) -> reply.replace("{nonce}", nonce))) {
+                assertEquals(List.of(), discovery.udpProbe(List.of(InetAddress.getLoopbackAddress()), responder.port(), Duration.ofMillis(300)), reply);
+            }
+        }
+    }
+
+    @Test
+    void sendsAPaddedV1ProbeAndReturnsNothingWithoutAnAnswer() throws Exception {
+        try (DatagramSocket silent = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
+            silent.setSoTimeout(2000);
+            List<ServerDiscoveryService.UdpReply> replies = discovery.udpProbe(List.of(InetAddress.getLoopbackAddress()), silent.getLocalPort(), Duration.ofMillis(200));
+            DatagramPacket packet = new DatagramPacket(new byte[256], 256);
+            silent.receive(packet);
+
+            String probe = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8);
+            assertEquals(64, packet.getLength());
+            assertTrue(probe.matches("MEDIAGARRD-DISCOVER 1 [0-9a-f]{32} *"), probe);
+            assertEquals(List.of(), replies);
+        }
+    }
+
+    @Test
+    void addsTheLastGoodPortAndConfiguredPortsToTheQuickPorts() {
+        configuration.setScanPorts(List.of(9001, 0, 70000, 9002));
+        assertEquals(List.of(38471, 9001, 9002, 8080, 80), discovery.quickPorts(null));
+
+        discovery.resolveServerByIp("127.0.0.1", port(mediaGarrd));
+
+        assertEquals(port(mediaGarrd), discovery.quickPorts(null).getFirst());
+        assertEquals(List.of(7000, port(mediaGarrd), 38471, 9001, 9002, 8080, 80), discovery.quickPorts(7000));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"10.1.2.0/24, 254, 10.1.2.1, 10.1.2.254", "10.1.2.77/24, 254, 10.1.2.1, 10.1.2.254", "10.1.0.0/22, 1022, 10.1.0.1, 10.1.3.254", "10.1.2.3/31, 2, 10.1.2.2, 10.1.2.3", "10.1.2.3, 1, 10.1.2.3, 10.1.2.3", "10.1.2.3/32, 1, 10.1.2.3, 10.1.2.3"})
+    void listsTheHostsOfAConfiguredSubnet(String cidr, int count, String first, String last) {
+        List<InetAddress> hosts = ServerDiscoveryService.cidrHosts(cidr);
+
+        assertEquals(count, hosts.size());
+        assertEquals(first, hosts.getFirst().getHostAddress());
+        assertEquals(last, hosts.getLast().getHostAddress());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"10.0.0.0/16", "10.0.0.0/8", "0.0.0.0/0", "10.0.0.0/33", "300.1.1.1/24", "example.com", "::1", "10.0.0/24", "''"})
+    void rejectsUnsupportedSubnets(String cidr) {
+        assertThrows(IllegalArgumentException.class, () -> ServerDiscoveryService.cidrHosts(cidr));
+    }
+
+    private static final class UdpResponder implements AutoCloseable {
+        private final DatagramSocket socket;
+        private final Thread thread;
+
+        UdpResponder(java.util.function.Function<String, String> reply) throws IOException {
+            socket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+            thread = Thread.ofVirtual().start(() -> {
+                byte[] buffer = new byte[256];
+                while (!socket.isClosed()) {
+                    DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+                    try {
+                        socket.receive(packet);
+                        String probe = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8).trim();
+                        String body = reply.apply(probe.substring(probe.lastIndexOf(' ') + 1));
+                        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                        socket.send(new DatagramPacket(bytes, bytes.length, packet.getSocketAddress()));
+                    } catch (IOException e) {
+                        return;
+                    }
+                }
+            });
+        }
+
+        int port() {
+            return socket.getLocalPort();
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+            try {
+                thread.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     private static HttpServer serve(String body) throws IOException {

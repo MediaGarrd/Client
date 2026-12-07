@@ -1,1 +1,1 @@
-[{"name":"jellyfin","paths":["/srv/jellyfin/config"]}]
+[{"name":"jellyfin","paths":["/srv/jellyfin/config"],"excludes":[]}]

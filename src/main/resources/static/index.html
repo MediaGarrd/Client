@@ -245,6 +245,13 @@
                 <span class="field-label" id="pathsLabel">Host paths to back up</span>
                 <div class="field-group" data-paths role="group" aria-labelledby="pathsLabel"></div>
                 <button type="button" class="ghost" data-add-path>+ Add Path</button>
+                <p class="note">Brace patterns such as <code>/srv/appdata/radarr/{config,data}</code> are supported. The server expands them and stores the resulting list, so editing the service later shows the expanded paths.</p>
+              </div>
+              <div class="field-group">
+                <span class="field-label" id="excludesLabel">Excluded paths</span>
+                <div class="field-group" data-excludes role="group" aria-labelledby="excludesLabel"></div>
+                <button type="button" class="ghost" data-add-exclude>+ Add Exclude</button>
+                <p class="note">Optional. Each excluded path must be inside one of the host paths above and is left out of the backup. Brace patterns work here too.</p>
               </div>
               <div class="button-row">
                 <button type="submit">Save Service</button>
@@ -259,10 +266,18 @@
               </div>
             </template>
 
+            <template id="excludeTemplate">
+              <div class="input-row">
+                <input name="exclude" aria-label="Excluded path" placeholder="/srv/appdata/radarr/config/cache" pattern="/.+" title="An absolute host path starting with /">
+                <button type="button" class="ghost" title="Remove exclude" aria-label="Remove exclude">&times;</button>
+              </div>
+            </template>
+
             <template id="serviceTemplate">
               <tr>
                 <td data-name></td>
                 <td class="td-mono" data-paths></td>
+                <td class="td-mono" data-excludes></td>
                 <td class="actions-cell">
                   <button type="button" class="ghost" data-edit>Edit</button>
                   <button type="button" class="danger" data-remove>Remove</button>
@@ -273,7 +288,7 @@
             <div class="panel-header"><span class="panel-title">Configured Services</span></div>
             <div class="table-scroll">
               <table>
-                <thead><tr><th scope="col">Name</th><th scope="col">Paths</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Paths</th><th scope="col">Excludes</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
