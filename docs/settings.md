@@ -12,6 +12,9 @@ Set these in `environment` in `docker-compose.yml`. Durations use ISO-8601, for 
 | `CLIENT_PASSWORD` | (none) | The dashboard password. When set it overrides any stored password and the set-password form is disabled. |
 | `CLIENT_RESET_PASSWORD` | `false` | `true` removes the stored dashboard password on start, so the first visitor can set a new one. Remove it again afterwards: while it stays set, every restart reopens that window. |
 | `MEDIAGARRD_SERVER_PORT` | `38471` | The server port tried first by "Scan Local Network" and "Connect by IP". |
+| `MEDIAGARRD_SCAN_PORTS` | (none) | Extra ports, comma separated (for example `9000,9443`), that "Scan Local Network" and "Connect by IP" try in addition to the usual ones. At most 16. |
+| `MEDIAGARRD_SCAN_SUBNETS` | (none) | IPv4 subnets, comma separated (for example `192.168.1.0/24`), that "Scan Local Network" probes and scans in addition to the client's own networks. Use it when the client runs on a Docker bridge network. Subnets larger than a `/22` are ignored. See [network.md](./network.md). |
+| `MEDIAGARRD_DISCOVERY_PORT` | `38472` | The UDP port of the server's discovery responder that the scan probes. |
 | `MEDIAGARRD_UPDATE_REPOSITORY` | `MediaGarrd/Client` | The GitHub repository checked for new releases. |
 | `MEDIAGARRD_GITHUB_API_URL` | `https://api.github.com` | The GitHub API used for the release check. |
 | `MEDIAGARRD_UPDATE_CHECK_INTERVAL` | `PT24H` | How often the release check runs. Minimum `PT1H`. |

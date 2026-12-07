@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { rowDownload } from './backup-model.js';
 import { bytes, percent, relativeTime } from './format.js';
 import { listingError } from './view-model.js';
 
@@ -46,15 +47,15 @@ export function initBackups({ root, actions }, notify) {
   function renderRowButton(id) {
     const button = rowButtons.get(id);
     if (!button) return;
-    const task = rowTasks.get(id);
-    button.disabled = Boolean(task) || !available;
-    if (!task) {
+    const view = rowDownload({ id, rowTasks, latestTask, available });
+    button.disabled = view.disabled;
+    if (!view.downloading) {
       button.textContent = '↓';
       return;
     }
     const progress = document.createElement('span');
     progress.className = 'row-progress-circle';
-    progress.style.setProperty('--p', `${percent(task.bytesWritten, task.totalBytes)}%`);
+    progress.style.setProperty('--p', `${view.percent}%`);
     button.replaceChildren(progress);
   }
 
@@ -110,7 +111,9 @@ export function initBackups({ root, actions }, notify) {
 
   function finish(id) {
     if (id === null) {
+      const mapped = latestTask?.backupId;
       latestTask = null;
+      if (mapped) renderRowButton(mapped);
       renderActions();
       refresh();
     } else {
@@ -120,32 +123,45 @@ export function initBackups({ root, actions }, notify) {
   }
 
   async function poll() {
-    const tasks = [...rowTasks].filter(([, task]) => task.taskId).map(([id, task]) => ({ id, task }));
-    if (latestTask?.taskId) tasks.push({ id: null, task: latestTask });
-    if (!tasks.length) {
+    // One request per taskId: a row download and Download Latest can be the
+    // same server task, and both views then get the same progress.
+    const groups = new Map();
+    const track = (id, task) => {
+      const group = groups.get(task.taskId) ?? { taskId: task.taskId, tasks: [], ids: [] };
+      group.tasks.push(task);
+      group.ids.push(id);
+      groups.set(task.taskId, group);
+    };
+    rowTasks.forEach((task, id) => { if (task.taskId) track(id, task); });
+    if (latestTask?.taskId) track(null, latestTask);
+    if (!groups.size) {
       pollTimer = null;
       return;
     }
     const mine = generation;
-    await Promise.all(tasks.map(async ({ id, task }) => {
+    await Promise.all([...groups.values()].map(async ({ taskId, tasks, ids }) => {
       try {
-        const progress = await api.pickupProgress(task.taskId);
+        const progress = await api.pickupProgress(taskId);
         if (mine !== generation) return;
-        task.bytesWritten = progress.bytesWritten || 0;
-        task.totalBytes = progress.totalBytes || task.totalBytes;
+        tasks.forEach((task) => {
+          task.bytesWritten = progress.bytesWritten || 0;
+          task.totalBytes = progress.totalBytes || task.totalBytes;
+        });
         if (progress.status === 'FAILED') notify.error(progress.error || 'Download failed');
-        if (progress.status === 'COMPLETED' || progress.status === 'FAILED') finish(id);
+        if (progress.status === 'COMPLETED' || progress.status === 'FAILED') ids.forEach(finish);
       } catch (error) {
         if (mine !== generation) return;
         notify.error(error);
-        finish(id);
+        ids.forEach(finish);
       }
     }));
     if (mine !== generation) {
       pollTimer = null;
       return;
     }
+    // Finished rows were re-rendered by finish(); redraw only those still downloading.
     rowTasks.forEach((_, id) => renderRowButton(id));
+    if (latestTask?.backupId) renderRowButton(latestTask.backupId);
     renderActions();
     pollDelay = Math.min(Math.round(pollDelay * 1.3), POLL_MAX_INTERVAL_MS);
     pollTimer = setTimeout(poll, pollDelay);
@@ -159,11 +175,11 @@ export function initBackups({ root, actions }, notify) {
 
   function toTask(started) {
     if (!started?.taskId) throw new Error('The client did not start a download.');
-    return { taskId: started.taskId, bytesWritten: 0, totalBytes: started.totalBytes || 0 };
+    return { taskId: started.taskId, backupId: started.backupId, bytesWritten: 0, totalBytes: started.totalBytes || 0 };
   }
 
   async function pickupById(id) {
-    if (rowTasks.has(id) || !available) return;
+    if (rowTasks.has(id) || latestTask?.backupId === id || !available) return;
     notify.clear();
     const mine = generation;
     rowTasks.set(id, { taskId: null, bytesWritten: 0, totalBytes: 0 });
@@ -185,8 +201,12 @@ export function initBackups({ root, actions }, notify) {
     if (latestTask || !available) return;
     notify.clear();
     const mine = generation;
-    latestTask = { taskId: null, bytesWritten: 0, totalBytes: 0 };
+    // Optimistic: the server lists newest first and Download Latest takes the
+    // newest. The response's backupId below is authoritative.
+    const guess = backups[0]?.id;
+    latestTask = { taskId: null, backupId: guess, bytesWritten: 0, totalBytes: 0 };
     renderActions();
+    if (guess) renderRowButton(guess);
     try {
       const task = toTask(await api.pickupLatest());
       if (mine !== generation) return;
@@ -197,6 +217,8 @@ export function initBackups({ root, actions }, notify) {
       latestTask = null;
       notify.error(error);
     }
+    if (guess) renderRowButton(guess);
+    if (latestTask?.backupId) renderRowButton(latestTask.backupId);
     renderActions();
   });
 

@@ -4,12 +4,20 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: mediagarrd-client
+    # Host networking lets "Scan Local Network" see your LAN. The dashboard listens
+    # directly on CLIENT_PORT on the host (keep it >= 1024). On Docker Desktop, or to
+    # use a bridge network instead, remove this line, add
+    #   ports:
+    #     - "8081:8081"
+    # and set MEDIAGARRD_SCAN_SUBNETS below.
+    network_mode: host
     environment:
       - CLIENT_PORT=8081
       - CLIENT_PICKUP_INTERVAL=PT12H
       - MEDIAGARRD_SERVER_PORT=38471
-    ports:
-      - "8081:8081"
+      # Subnets to probe and scan directly (comma separated, at most a /22 each).
+      # Needed on a bridge network or Docker Desktop, where the LAN is not visible:
+      # - MEDIAGARRD_SCAN_SUBNETS=192.168.1.0/24
     volumes:
       - "./data/client/downloads:/var/lib/mediagarrd/downloads"
       - "./data/client/state:/var/lib/mediagarrd/client"
