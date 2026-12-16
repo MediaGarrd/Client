@@ -1,8 +1,8 @@
 # Client
 
-The official client for [MediaGarrd](https://github.com/MediaGarrd/MediaGarrd). It is a web dashboard that connects to a [MediaGarrd Server](https://github.com/MediaGarrd/Server), shows its status live, runs and downloads backups, and changes the server's configuration.
+The official client for [MediaGarrd](https://mediagarrd.github.io). It is a web dashboard that connects to a [MediaGarrd Server](https://github.com/MediaGarrd/Server), shows its status live, runs and downloads backups, and changes the server's configuration.
 
-Full documentation is on the [MediaGarrd website](https://mediagarrd.github.io/MediaGarrd/).
+Full documentation is on the [MediaGarrd website](https://mediagarrd.github.io).
 
 ## Docs
 - [settings.md](./docs/settings.md): every environment variable and its default.
